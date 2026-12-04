@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Least squares explorer</title>
+<style>
+:root{--bg:#ffffff;--surface:#f6f8f8;--text:#1f2a2e;--text2:#4a5a5e;--muted:#7b8a8c;--border:rgba(31,42,46,.14);--border-strong:rgba(31,42,46,.30);--teal:#0f766e;--coral:#e8674f;--dark:#0b4f4a;--sq:rgba(232,103,79,.28);--sqline:#e8674f;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14191a;--surface:#1b2224;--text:#eef2f2;--text2:#b6c3c5;--muted:#8a999b;--border:rgba(255,255,255,.14);--border-strong:rgba(255,255,255,.30);--teal:#35b3a7;--coral:#f0805f;--dark:#8fd3cb;--sq:rgba(240,128,95,.32);--sqline:#f0805f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14191a;--surface:#1b2224;--text:#eef2f2;--text2:#b6c3c5;--muted:#8a999b;--border:rgba(255,255,255,.14);--border-strong:rgba(255,255,255,.30);--teal:#35b3a7;--coral:#f0805f;--dark:#8fd3cb;--sq:rgba(240,128,95,.32);--sqline:#f0805f;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.5}
+main{max-width:980px;margin:0 auto;padding:24px 16px 44px}
+h1{font-family:Georgia,"Times New Roman",serif;font-size:26px;font-weight:600;margin:0 0 4px}
+.sub{color:var(--text2);margin:0 0 16px;font-size:15px}
+.layout{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.panel{border:1px solid var(--border);border-radius:12px;padding:10px;background:var(--surface)}
+.panel h2{font-size:14px;margin:2px 4px 6px;color:var(--text2);font-weight:600}
+svg{display:block;width:100%;height:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+svg text{font-family:inherit}
+.tm{fill:var(--muted)}
+.gl{stroke:var(--border)}
+.ax{stroke:var(--border-strong)}
+.pt{fill:var(--teal);stroke:var(--bg);stroke-width:2;cursor:grab}
+.pt:active{cursor:grabbing}
+.sq{fill:var(--sq);stroke:var(--sqline);stroke-width:1}
+.rs{stroke:var(--coral);stroke-width:2;stroke-dasharray:4 3}
+.mine{stroke:var(--teal);stroke-width:3.5;fill:none}
+.best{stroke:var(--dark);stroke-width:2.5;stroke-dasharray:7 5;fill:none}
+.bowl{stroke:var(--teal);stroke-width:2.5;fill:none}
+.minl{stroke:var(--dark);stroke-width:1.5;stroke-dasharray:6 4}
+.cur{fill:var(--coral);stroke:var(--bg);stroke-width:2}
+.controls{margin-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.box{border:1px solid var(--border);border-radius:12px;padding:12px 14px;background:var(--surface)}
+.row{display:grid;grid-template-columns:150px 1fr 60px;align-items:center;gap:8px;margin:6px 0}
+.row label{font-size:14px;color:var(--text2)}
+.row output{font-size:14px;font-weight:600;text-align:right}
+input[type=range]{width:100%;accent-color:var(--teal)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+button{padding:7px 12px;border:1px solid var(--border-strong);border-radius:8px;background:var(--bg);color:var(--text);cursor:pointer;font:inherit;font-size:14px}
+button.primary{background:var(--teal);color:#fff;border-color:var(--teal)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+.checks{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;font-size:14px;color:var(--text2)}
+.checks label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px 10px}
+.stat .k{font-size:12px;color:var(--muted)}
+.stat .v{font-size:17px;font-weight:600}
+.stat .v.small{font-size:15px}
+#msg{margin:12px 0 0;font-size:15px;font-weight:600}
+.note{color:var(--muted);font-size:13px;margin-top:16px}
+</style>
+</head>
+<body>
+<main>
+<h1>Least squares explorer</h1>
+<p class="sub">Move the line yourself and watch the squared residuals. The least squares line is the one that makes the total area of the squares as small as possible. Drag the points, or click an empty spot to add one.</p>
+
+<div class="layout">
+  <div class="panel">
+    <h2>Data and your line</h2>
+    <svg id="plot" viewBox="0 0 600 380" role="img" aria-label="Scatter plot with a fitted line and squared residuals"></svg>
+  </div>
+  <div class="panel">
+    <h2>Total squared error (SSE) as the slope changes, intercept fixed</h2>
+    <svg id="bowl" viewBox="0 0 600 380" role="img" aria-label="Curve of SSE against the slope"></svg>
+  </div>
+</div>
+
+<div class="controls">
+  <div class="box">
+    <div class="row"><label for="s1">Slope (b1)</label><input type="range" id="s1" min="-1" max="4" step="0.01" value="0"><output id="o1"></output></div>
+    <div class="row"><label for="s0">Intercept (b0)</label><input type="range" id="s0" min="-5" max="20" step="0.05" value="10.9"><output id="o0"></output></div>
+    <div class="checks">
+      <label><input type="checkbox" id="cSq" checked> Show squares</label>
+      <label><input type="checkbox" id="cRes" checked> Show residuals</label>
+      <label><input type="checkbox" id="cBest"> Show least squares line</label>
+    </div>
+    <div class="btns">
+      <button class="primary" id="snap">Snap to least squares</button>
+      <button id="flat">Flat line</button>
+      <button id="reset">Reset data</button>
+      <button id="rand">Random data</button>
+      <button id="undo">Remove last point</button>
+    </div>
+  </div>
+  <div class="box">
+    <div class="stats">
+      <div class="stat"><div class="k">Your line</div><div class="v small" id="yl"></div></div>
+      <div class="stat"><div class="k">Your SSE</div><div class="v" id="ysse"></div></div>
+      <div class="stat"><div class="k">Least squares line</div><div class="v small" id="bl"></div></div>
+      <div class="stat"><div class="k">Minimum SSE</div><div class="v" id="bsse"></div></div>
+      <div class="stat"><div class="k">R² of your line</div><div class="v" id="yr2"></div></div>
+      <div class="stat"><div class="k">R² of least squares</div><div class="v" id="br2"></div></div>
+    </div>
+    <p id="msg" aria-live="polite"></p>
+  </div>
+</div>
+<p class="note">ALY 6115 · The default data are the 8 warehouse orders from Modules 5 and 6 (items in the order, pack time in minutes). A residual is y − ŷ, the vertical gap between a point and the line; each square has sides equal to its residual. SSE is the sum of the squared residuals. For the least squares line, b1 = Sxy / Sxx and b0 = ȳ − b1 x̄.</p>
+</main>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+var DEF=[[1,9],[2,6],[3,8],[3,11],[4,10],[5,14],[6,12],[7,17]];
+var pts=DEF.map(function(p){return p.slice()});
+var XR=[0,8],YR=[0,20],S1R=[-1,4];
+var W=600,H=380,L=52,R=586,T=14,B=326;
+var b0=10.9,b1=0,drag=-1,anim=null;
+var PX=function(x){return L+(x-XR[0])/(XR[1]-XR[0])*(R-L)};
+var PY=function(y){return B-(y-YR[0])/(YR[1]-YR[0])*(B-T)};
+var UY=(B-T)/(YR[1]-YR[0]);
+
+function stats(){
+  var n=pts.length,sx=0,sy=0,i;
+  for(i=0;i<n;i++){sx+=pts[i][0];sy+=pts[i][1]}
+  var xb=sx/n,yb=sy/n,sxx=0,sxy=0,sst=0;
+  for(i=0;i<n;i++){var dx=pts[i][0]-xb,dy=pts[i][1]-yb;sxx+=dx*dx;sxy+=dx*dy;sst+=dy*dy}
+  var ok=n>=2&&sxx>1e-9,sl=ok?sxy/sxx:0,ic=yb-sl*xb;
+  return {n:n,xb:xb,yb:yb,sxx:sxx,sxy:sxy,sst:sst,ok:ok,b1:sl,b0:ic};
+}
+function sse(a,b){var s=0;for(var i=0;i<pts.length;i++){var r=pts[i][1]-(a+b*pts[i][0]);s+=r*r}return s}
+function f(v,d){return v.toFixed(d===undefined?2:d)}
+function sgn(v,d){return (v<0?'− ':'+ ')+f(Math.abs(v),d)}
+
+function drawPlot(S){
+  var h='<defs><clipPath id="cp"><rect x="'+L+'" y="'+T+'" width="'+(R-L)+'" height="'+(B-T)+'"/></clipPath></defs>';
+  var t;
+  for(t=0;t<=20;t+=5){h+='<line class="gl" x1="'+L+'" x2="'+R+'" y1="'+PY(t)+'" y2="'+PY(t)+'"/><text class="tm" x="'+(L-8)+'" y="'+(PY(t)+4)+'" font-size="12" text-anchor="end">'+t+'</text>'}
+  for(t=0;t<=8;t++){h+='<text class="tm" x="'+PX(t)+'" y="'+(B+18)+'" font-size="12" text-anchor="middle">'+t+'</text>'}
+  h+='<line class="ax" x1="'+L+'" x2="'+R+'" y1="'+B+'" y2="'+B+'"/><line class="ax" x1="'+L+'" x2="'+L+'" y1="'+T+'" y2="'+B+'"/>';
+  h+='<text class="tm" x="'+((L+R)/2)+'" y="'+(B+40)+'" font-size="13" text-anchor="middle">Items in the order</text>';
+  h+='<text class="tm" transform="translate(14 '+((T+B)/2)+') rotate(-90)" font-size="13" text-anchor="middle">Pack time (min)</text>';
+  h+='<g clip-path="url(#cp)">';
+  var i,p,yh,px,py,pl,side,sx;
+  if($('cSq').checked){
+    for(i=0;i<pts.length;i++){p=pts[i];yh=b0+b1*p[0];px=PX(p[0]);py=PY(p[1]);pl=PY(yh);side=Math.abs(py-pl);
+      sx=(px+side>R)?px-side:px;
+      h+='<rect class="sq" x="'+sx.toFixed(1)+'" y="'+Math.min(py,pl).toFixed(1)+'" width="'+side.toFixed(1)+'" height="'+side.toFixed(1)+'"/>'}
+  }
+  if($('cRes').checked){
+    for(i=0;i<pts.length;i++){p=pts[i];yh=b0+b1*p[0];h+='<line class="rs" x1="'+PX(p[0])+'" x2="'+PX(p[0])+'" y1="'+PY(p[1])+'" y2="'+PY(yh)+'"/>'}
+  }
+  if($('cBest').checked&&S.ok){h+='<line class="best" x1="'+PX(XR[0])+'" y1="'+PY(S.b0+S.b1*XR[0])+'" x2="'+PX(XR[1])+'" y2="'+PY(S.b0+S.b1*XR[1])+'"/>'}
+  h+='<line class="mine" x1="'+PX(XR[0])+'" y1="'+PY(b0+b1*XR[0])+'" x2="'+PX(XR[1])+'" y2="'+PY(b0+b1*XR[1])+'"/>';
+  h+='</g>';
+  for(i=0;i<pts.length;i++){h+='<circle class="pt" cx="'+PX(pts[i][0])+'" cy="'+PY(pts[i][1])+'" r="7"><title>Drag me</title></circle>'}
+  $('plot').innerHTML=h;
+}
+
+function drawBowl(S){
+  var BL=56,BR=586,BT=14,BB=326;
+  var n=120,vals=[],mx=0,k,a;
+  for(k=0;k<=n;k++){a=S1R[0]+(S1R[1]-S1R[0])*k/n;vals.push([a,sse(b0,a)])}
+  var cur=sse(b0,b1),mn=S.ok?sse(S.b0,S.b1):0;
+  // y scale: show enough of the bowl, anchored on the data
+  var yMax=Math.max(S.sst*1.4,cur*1.15,mn*3,1);
+  var X=function(v){return BL+(v-S1R[0])/(S1R[1]-S1R[0])*(BR-BL)};
+  var Y=function(v){return BB-Math.min(v,yMax)/yMax*(BB-BT)};
+  var h='<defs><clipPath id="cb"><rect x="'+BL+'" y="'+BT+'" width="'+(BR-BL)+'" height="'+(BB-BT)+'"/></clipPath></defs>';
+  var t,step=niceStep(yMax/4);
+  for(t=0;t<=yMax;t+=step){h+='<line class="gl" x1="'+BL+'" x2="'+BR+'" y1="'+Y(t)+'" y2="'+Y(t)+'"/><text class="tm" x="'+(BL-8)+'" y="'+(Y(t)+4)+'" font-size="12" text-anchor="end">'+Math.round(t)+'</text>'}
+  for(t=-1;t<=4;t++){h+='<text class="tm" x="'+X(t)+'" y="'+(BB+18)+'" font-size="12" text-anchor="middle">'+t+'</text>'}
+  h+='<line class="ax" x1="'+BL+'" x2="'+BR+'" y1="'+BB+'" y2="'+BB+'"/><line class="ax" x1="'+BL+'" x2="'+BL+'" y1="'+BT+'" y2="'+BB+'"/>';
+  h+='<text class="tm" x="'+((BL+BR)/2)+'" y="'+(BB+40)+'" font-size="13" text-anchor="middle">Slope b1 (intercept held at '+f(b0,2)+')</text>';
+  h+='<text class="tm" transform="translate(14 '+((BT+BB)/2)+') rotate(-90)" font-size="13" text-anchor="middle">SSE</text>';
+  h+='<g clip-path="url(#cb)">';
+  if(S.ok){h+='<line class="minl" x1="'+BL+'" x2="'+BR+'" y1="'+Y(mn)+'" y2="'+Y(mn)+'"/>'}
+  var d='';for(k=0;k<vals.length;k++){d+=(k?'L':'M')+X(vals[k][0]).toFixed(1)+' '+Y(vals[k][1]).toFixed(1)}
+  h+='<path class="bowl" d="'+d+'"/>';
+  h+='</g>';
+  if(S.ok){h+='<text class="tm" x="'+(BR-4)+'" y="'+(Y(mn)-6)+'" font-size="12" text-anchor="end">minimum SSE = '+f(mn,1)+'</text>'}
+  h+='<circle class="cur" cx="'+X(b1)+'" cy="'+Y(cur)+'" r="8"><title>Your slope</title></circle>';
+  $('bowl').innerHTML=h;
+}
+function niceStep(r){var e=Math.pow(10,Math.floor(Math.log(r)/Math.LN10)),m=r/e;return (m<1.5?1:m<3.5?2:m<7.5?5:10)*e}
+
+function update(){
+  var S=stats();
+  b0=+b0;b1=+b1;
+  $('o1').textContent=f(b1,2);$('o0').textContent=f(b0,2);
+  var cur=sse(b0,b1);
+  $('yl').textContent='ŷ = '+f(b0,2)+' '+sgn(b1,2)+' x';
+  $('ysse').textContent=f(cur,1);
+  $('yr2').textContent=S.sst>0?f(Math.max(0,1-cur/S.sst),3):'–';
+  if(S.ok){
+    var mn=sse(S.b0,S.b1);
+    $('bl').textContent='ŷ = '+f(S.b0,2)+' '+sgn(S.b1,2)+' x';
+    $('bsse').textContent=f(mn,1);
+    $('br2').textContent=f(1-mn/S.sst,3);
+    var diff=cur-mn;
+    $('msg').textContent=(Math.abs(b0-S.b0)<0.06&&Math.abs(b1-S.b1)<0.03)?'You found it: this is the least squares line, with the smallest possible total squared error.':'Your squares add up to '+f(diff,1)+' more than the minimum ('+f(100*diff/Math.max(mn,1e-9),0)+'% above). Keep adjusting, or press Snap.';
+  }else{
+    $('bl').textContent='needs 2+ different x';$('bsse').textContent='–';$('br2').textContent='–';
+    $('msg').textContent='Add at least two points with different x values to define a least squares line.';
+  }
+  $('s1').value=Math.max(-1,Math.min(4,b1));$('s0').value=Math.max(-5,Math.min(20,b0));
+  drawPlot(S);drawBowl(S);
+}
+
+// ---- interaction: sliders and buttons
+$('s1').addEventListener('input',function(){stopAnim();b1=+this.value;update()});
+$('s0').addEventListener('input',function(){stopAnim();b0=+this.value;update()});
+['cSq','cRes','cBest'].forEach(function(id){$(id).addEventListener('change',update)});
+function stopAnim(){if(anim){cancelAnimationFrame(anim);anim=null}}
+function animateTo(t0,t1){
+  stopAnim();var a0=b0,a1=b1,st=null,dur=700;
+  function step(ts){if(st===null)st=ts;var u=Math.min(1,(ts-st)/dur),e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
+    b0=a0+(t0-a0)*e;b1=a1+(t1-a1)*e;update();if(u<1)anim=requestAnimationFrame(step);else anim=null}
+  anim=requestAnimationFrame(step);
+}
+$('snap').addEventListener('click',function(){var S=stats();if(S.ok)animateTo(S.b0,S.b1)});
+$('flat').addEventListener('click',function(){var S=stats();animateTo(S.yb,0)});
+$('reset').addEventListener('click',function(){stopAnim();pts=DEF.map(function(p){return p.slice()});var S=stats();b0=S.yb;b1=0;update()});
+$('rand').addEventListener('click',function(){
+  stopAnim();pts=[];for(var i=0;i<10;i++){var x=1+Math.floor(Math.random()*8);var y=3+1.5*x+(Math.random()+Math.random()+Math.random()-1.5)*5;pts.push([x,Math.max(1,Math.min(19,Math.round(y*10)/10))])}
+  var S=stats();b0=S.yb;b1=0;update();
+});
+$('undo').addEventListener('click',function(){if(pts.length>2){pts.pop();update()}});
+
+// ---- interaction: drag points, click to add
+var svg=$('plot');
+function toData(e){
+  var r=svg.getBoundingClientRect(),sx=(e.clientX-r.left)/r.width*W,sy=(e.clientY-r.top)/r.height*H;
+  return {sx:sx,sy:sy,x:XR[0]+(sx-L)/(R-L)*(XR[1]-XR[0]),y:YR[0]+(B-sy)/(B-T)*(YR[1]-YR[0])};
+}
+svg.addEventListener('pointerdown',function(e){
+  var d=toData(e),best=-1,bd=18,i;
+  for(i=0;i<pts.length;i++){var dx=PX(pts[i][0])-d.sx,dy=PY(pts[i][1])-d.sy,dist=Math.sqrt(dx*dx+dy*dy);if(dist<bd){bd=dist;best=i}}
+  if(best>=0){drag=best;e.preventDefault()}
+  else if(d.sx>L&&d.sx<R&&d.sy>T&&d.sy<B&&pts.length<20){
+    pts.push([Math.round(d.x*10)/10,Math.round(d.y*10)/10]);update();e.preventDefault();
+  }
+});
+window.addEventListener('pointermove',function(e){
+  if(drag<0)return;var d=toData(e);
+  pts[drag][0]=Math.max(XR[0]+0.1,Math.min(XR[1]-0.1,Math.round(d.x*20)/20));
+  pts[drag][1]=Math.max(YR[0]+0.2,Math.min(YR[1]-0.2,Math.round(d.y*10)/10));
+  update();
+});
+window.addEventListener('pointerup',function(){drag=-1});
+window.addEventListener('pointercancel',function(){drag=-1});
+
+var S0=stats();b0=S0.yb;b1=0;update();
+})();
+</script>
+</body>
+</html>
